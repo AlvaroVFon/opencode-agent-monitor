@@ -53,6 +53,7 @@ describe("release pipeline", () => {
     for (const required of [
       "@semantic-release/commit-analyzer",
       "@semantic-release/release-notes-generator",
+      "@semantic-release/changelog",
       "@semantic-release/npm",
       "@semantic-release/github",
     ]) {
@@ -111,5 +112,40 @@ describe("release pipeline", () => {
       !fs.existsSync(path.join(ROOT, "scripts", "release.mts")),
       "scripts/release.mts was replaced by semantic-release",
     );
+  });
+
+  it("pins the release toolchain to exact versions", () => {
+    // Everything else in this repo is pinned; letting the release toolchain
+    // float is the worst place for it, since a minor bump can change the
+    // pipeline behaviour or drop the Node version the repo builds on.
+    const pkg = readJson(PACKAGE_JSON_PATH);
+    const releaseDeps = Object.entries<string>(pkg.devDependencies).filter(
+      ([name]) => name.includes("semantic-release"),
+    );
+
+    assert.ok(
+      releaseDeps.length > 0,
+      "release toolchain must be a devDependency",
+    );
+
+    for (const [name, range] of releaseDeps) {
+      assert.match(
+        range,
+        /^\d+\.\d+\.\d+$/,
+        `${name} must be pinned exactly, got "${range}"`,
+      );
+    }
+  });
+
+  it("syncs the released version back to develop through a pull request", () => {
+    // main only lets repository admins bypass its ruleset, so the release
+    // cannot push the bump itself. A PR to develop keeps the repository in
+    // sync without weakening the branch protection.
+    const workflow = readWorkflow();
+
+    assert.match(workflow, /git diff --quiet/);
+    assert.match(workflow, /gh pr create/);
+    assert.match(workflow, /--base develop/);
+    assert.doesNotMatch(workflow, /git push origin (main|develop)/);
   });
 });
