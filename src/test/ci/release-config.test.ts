@@ -94,6 +94,16 @@ describe("release pipeline", () => {
     assert.match(workflow, /id-token: write/);
   });
 
+  it("feeds the npm token to both the release plugin and setup-node", () => {
+    const workflow = readWorkflow();
+
+    // @semantic-release/npm reads NPM_TOKEN, but actions/setup-node writes a
+    // .npmrc pointing at NODE_AUTH_TOKEN. Leaving the latter unset makes every
+    // registry call authenticate with an empty token.
+    assert.match(workflow, /NPM_TOKEN: \$\{\{ secrets\.NPM_TOKEN \}\}/);
+    assert.match(workflow, /NODE_AUTH_TOKEN: \$\{\{ secrets\.NPM_TOKEN \}\}/);
+  });
+
   it("no longer exposes a manual release script", () => {
     const pkg = readJson(PACKAGE_JSON_PATH);
 
