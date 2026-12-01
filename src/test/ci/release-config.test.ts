@@ -44,7 +44,7 @@ describe("release pipeline", () => {
     assert.deepEqual(config.branches, ["main"]);
   });
 
-  it("runs the plugins needed to bump, publish and commit the release", () => {
+  it("runs the plugins needed to bump, publish and announce the release", () => {
     const config = readJson(RELEASE_CONFIG_PATH);
     const plugins: string[] = config.plugins.map((plugin: unknown) =>
       Array.isArray(plugin) ? String(plugin[0]) : String(plugin),
@@ -53,9 +53,7 @@ describe("release pipeline", () => {
     for (const required of [
       "@semantic-release/commit-analyzer",
       "@semantic-release/release-notes-generator",
-      "@semantic-release/changelog",
       "@semantic-release/npm",
-      "@semantic-release/git",
       "@semantic-release/github",
     ]) {
       assert.ok(
@@ -65,19 +63,20 @@ describe("release pipeline", () => {
     }
   });
 
-  it("commits the bumped manifest and changelog back to main", () => {
+  it("does not push the release commit back to main", () => {
+    // main enforces `required_signatures` and the `update` rule, and its
+    // ruleset only lets repository admins bypass them. @semantic-release/git
+    // pushes an unsigned commit with the workflow token, so keeping it would
+    // abort the run before npm publish. The tag is the source of truth.
     const config = readJson(RELEASE_CONFIG_PATH);
-    const gitPlugin = config.plugins.find(
-      (plugin: unknown) =>
-        Array.isArray(plugin) && plugin[0] === "@semantic-release/git",
+    const plugins: string[] = config.plugins.map((plugin: unknown) =>
+      Array.isArray(plugin) ? String(plugin[0]) : String(plugin),
     );
 
     assert.ok(
-      gitPlugin !== null,
-      "release config must load @semantic-release/git",
+      !plugins.includes("@semantic-release/git"),
+      "main is protected against direct pushes; drop @semantic-release/git",
     );
-    assert.deepEqual(gitPlugin[1].assets, ["CHANGELOG.md", "package.json"]);
-    assert.match(gitPlugin[1].message, /\[skip ci\]/);
   });
 
   it("publishes through semantic-release instead of a bare pnpm publish", () => {

@@ -17,8 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          # semantic-release resolves the previous release from git tags and
-          # @semantic-release/git pushes the bumped manifest back to main.
+          # semantic-release resolves the previous release from git tags.
           fetch-depth: 0
 
       - uses: pnpm/action-setup@v6
