@@ -134,6 +134,59 @@ describe("TuiMonitor", () => {
     monitor.stopSession();
   });
 
+  it("emits a reactive snapshot for lines appended after the backfill", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "tui-monitor-live-signal-"));
+    writeTrace(dir, "sess-1", [llmCall()]);
+    const { monitor } = makeMonitor(dir);
+
+    monitor.switchSession("sess-1");
+    try {
+      await delay();
+      assert.equal(monitor.snapshot().totals.llmCalls, 1);
+
+      writeFileSync(
+        join(dir, "sess-1.jsonl"),
+        JSON.stringify(llmCall({ timestamp: 2_000 })) + "\n",
+        { encoding: "utf-8", flag: "a" },
+      );
+      await delay(400);
+
+      // The sidebar renders from the signal, so the backfill flag must not
+      // stay stuck on: live lines have to publish a new snapshot.
+      assert.equal(monitor.snapshot().totals.llmCalls, 2);
+    } finally {
+      monitor.stopSession();
+    }
+  });
+
+  it("emits a reactive snapshot for a session resumed mid-file", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "tui-monitor-live-resume-"));
+    writeTrace(dir, "sess-1", [llmCall()]);
+    const { monitor, state } = makeMonitor(dir);
+
+    monitor.switchSession("sess-1");
+    await delay();
+    monitor.stopSession();
+    await delay(20);
+    assert.ok((state.cursors["sess-1"] ?? 0) > 0);
+
+    monitor.switchSession("sess-1");
+    try {
+      await delay();
+
+      writeFileSync(
+        join(dir, "sess-1.jsonl"),
+        JSON.stringify(llmCall({ timestamp: 2_000 })) + "\n",
+        { encoding: "utf-8", flag: "a" },
+      );
+      await delay(400);
+
+      assert.equal(monitor.snapshot().totals.llmCalls, 2);
+    } finally {
+      monitor.stopSession();
+    }
+  });
+
   it("dispose stops the watcher and flushes cursors", async () => {
     const dir = mkdtempSync(join(tmpdir(), "tui-monitor-dispose-"));
     writeTrace(dir, "sess-1", [llmCall()]);
