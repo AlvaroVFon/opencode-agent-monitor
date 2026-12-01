@@ -1,3 +1,11 @@
+## [2.0.1](https://github.com/AlvaroVFon/opencode-agent-monitor/compare/v2.0.0...v2.0.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **release:** make the release run work on protected main ([#104](https://github.com/AlvaroVFon/opencode-agent-monitor/issues/104)) ([98a02b9](https://github.com/AlvaroVFon/opencode-agent-monitor/commit/98a02b9de4390aadf30f0437a7cf2a02e2585d90))
+* **tui:** emit live snapshots after the initial backfill ([#100](https://github.com/AlvaroVFon/opencode-agent-monitor/issues/100)) ([76de17f](https://github.com/AlvaroVFon/opencode-agent-monitor/commit/76de17f5c2c13d594650db01ccdb2c027e602e84))
+
 # [2.0.0](https://github.com/AlvaroVFon/opencode-agent-monitor/compare/v1.2.1...v2.0.0) (2026-10-23)
 
 
