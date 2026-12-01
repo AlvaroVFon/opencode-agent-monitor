@@ -178,25 +178,37 @@ Both should report `X.Y.Z`.
 
 After the release PR merges, `main` has commits that `develop` doesn't (the release commit and merge commit). **Sync `main` back to `develop` via a PR** — never by merging locally, because local merges produce unsigned commits that get rejected by `develop`'s branch protection rules (signed commits required).
 
-```bash
-# Ensure develop is up to date with the remote
-git fetch origin
-git branch -D develop
-git checkout -b develop origin/develop
+> **Never use `main` as the head branch of this PR.** The repository has `delete_branch_on_merge` enabled, so merging a PR deletes its head branch. GitHub does that even when the head branch is `main` and the `main` ruleset has a `deletion` rule — a `--head main` sync PR deletes `main`. Push a throwaway branch and open the PR from it.
 
-# Create a PR from main → develop. This creates signed commits via GitHub.
+```bash
+# Make sure refs are current
+git fetch origin
+
+# Throwaway sync branch carrying main's tree to develop
+git switch -c chore/sync-main-to-develop origin/main
+git push -u origin chore/sync-main-to-develop
+
 gh pr create \
   --base develop \
-  --head main \
+  --head chore/sync-main-to-develop \
   --title "chore: sync main back to develop after vX.Y.Z" \
   --body "Sync release vX.Y.Z changes back to develop.
 
 This PR is the post-release sync step to keep branches aligned."
 ```
 
+Merge it with the method `develop`'s ruleset allows (usually **squash**, since `develop` rejects merge commits). After the squash the histories diverge, so verify the content instead of the commits:
+
+```bash
+gh api repos/AlvaroVFon/opencode-agent-monitor/git/commits/"$(gh api repos/AlvaroVFon/opencode-agent-monitor/branches/main --jq .commit.sha)" --jq .tree.sha
+gh api repos/AlvaroVFon/opencode-agent-monitor/git/commits/"$(gh api repos/AlvaroVFon/opencode-agent-monitor/branches/develop --jq .commit.sha)" --jq .tree.sha
+```
+
+Both tree SHAs must match. Differing commit SHAs and a diverged `main...develop` comparison are expected with a squash merge.
+
 After creating the PR, paste the URL and ask the user to merge it (same policy — the agent does not merge PRs into protected branches).
 
-**Why a PR and not a local merge**: `develop` requires signed commits and PR-based changes (GH013 rule). A local `git merge main` creates unsigned commits that get rejected on push. A GitHub PR creates a signed merge commit automatically.
+**Why a PR and not a local merge**: `develop` requires signed commits and PR-based changes (GH013 rule). A local `git merge main` creates unsigned commits that get rejected on push. A GitHub PR creates a signed commit automatically.
 
 ## Forbidden
 
@@ -208,6 +220,7 @@ After creating the PR, paste the URL and ask the user to merge it (same policy �
 - Running `npm publish` locally. Publication is CI-only via the release workflow.
 - Skipping `pnpm check` or any of its steps.
 - Running `pnpm prepare-release` after the PR is already open (version must be final before).
+- Using `main` as the head branch of the sync PR — auto-delete-on-merge deletes `main`.
 
 ## If something goes wrong
 
@@ -215,3 +228,8 @@ After creating the PR, paste the URL and ask the user to merge it (same policy �
 - **CI fails on the release PR**: push fixes to the release branch, re-run the four local checks, push again. Do not amend the release commit if it has been pushed — use a follow-up fix commit.
 - **Release workflow fails after merge**: the workflow has failed (`pnpm publish` or `gh release create`). Do not attempt to fix forward by force-pushing. Revert the merge commit with a new PR (`Revert "chore(release): vX.Y.Z"`) and investigate the failure on the reverted `main`.
 - **Wrong version published**: yank with `npm unpublish` is restricted; prefer `npm deprecate` and a follow-up patch release. Do not push a fix to `main` directly.
+- **`main` was deleted by the sync PR**: the PR's `headRefOid` is the commit `main` pointed at.
+  1. `gh pr view <number> --json headRefOid` → `<sha>`.
+  2. `gh api -X POST repos/AlvaroVFon/opencode-agent-monitor/git/refs -f ref=refs/heads/main -f sha=<sha>`.
+  3. Verify `gh api repos/AlvaroVFon/opencode-agent-monitor/branches/main --jq .commit.sha`. Rulesets match by branch name, so protection comes back automatically — confirm with `gh api repos/AlvaroVFon/opencode-agent-monitor/rules/branches/main`.
+  4. Recreating the ref fires a `push` event, so `release.yml` starts again. Cancel that run (`gh run cancel <id>`) before it reaches `pnpm publish`, which would fail on the already-published version.
