@@ -42,3 +42,60 @@ jobs:
           # every registry call authenticates with an empty token.
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      # main is protected against direct pushes (ruleset: update +
+      # required_signatures, admin-only bypass), so the released version cannot
+      # be committed back there. Open a PR to develop instead.
+      - name: Open the version sync pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          # semantic-release only bumps package.json and CHANGELOG.md when it
+          # actually cut a release; no diff means there is nothing to sync.
+          if git diff --quiet -- package.json CHANGELOG.md; then
+            echo "No release in this run, nothing to sync."
+            exit 0
+          fi
+
+          VERSION=$(node -p "require('./package.json').version")
+          BRANCH="chore/release-v${VERSION}"
+          echo "Released v${VERSION}, syncing back to develop."
+
+          if [ -n "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')" ]; then
+            echo "A sync pull request for v${VERSION} is already open."
+            exit 0
+          fi
+
+          # Keep the generated changelog, then rebuild the branch on develop so
+          # the PR carries only the version bump instead of main's merge commits.
+          SYNC_TMP="${RUNNER_TEMP:-/tmp}"
+          cp CHANGELOG.md "$SYNC_TMP/CHANGELOG.md"
+          git checkout -- package.json CHANGELOG.md
+          git fetch origin develop
+          git checkout -B "$BRANCH" origin/develop
+          cp "$SYNC_TMP/CHANGELOG.md" CHANGELOG.md
+
+          # Only rewrite the version field, so unrelated develop changes to
+          # package.json survive.
+          VERSION="$VERSION" node -e "
+            const fs = require('fs');
+            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+            pkg.version = process.env.VERSION;
+            fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
+          "
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json CHANGELOG.md
+          git commit -m "chore(release): sync v${VERSION}"
+          git push origin "$BRANCH"
+
+          gh pr create \
+            --base develop \
+            --head "$BRANCH" \
+            --title "chore(release): sync v${VERSION}" \
+            --body "Aligns \`package.json\` and \`CHANGELOG.md\` with **v${VERSION}**, which is already published on npm.
+
+          The release job cannot push this to \`main\` (the ruleset requires signed commits and only lets repository admins bypass), so it lands through a pull request. Squash merge keeps the bot commit out of \`develop\`'s signed history."

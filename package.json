@@ -1,6 +1,6 @@
 {
   "name": "@alvarovfon/opencode-agent-monitor",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "OpenCode plugin for tracing LLM calls, agent delegations, tool calls and session events to JSONL files",
   "keywords": [
     "opencode",
@@ -77,10 +77,11 @@
     "@opencode/theme": "2.1.4",
     "@opentui/core": "0.6.8",
     "@opentui/solid": "0.6.8",
-    "@semantic-release/commit-analyzer": "^13.0.1",
-    "@semantic-release/github": "^12.0.11",
-    "@semantic-release/npm": "^13.2.0",
-    "@semantic-release/release-notes-generator": "^14.1.1",
+    "@semantic-release/changelog": "6.0.3",
+    "@semantic-release/commit-analyzer": "13.0.1",
+    "@semantic-release/github": "12.0.11",
+    "@semantic-release/npm": "13.2.0",
+    "@semantic-release/release-notes-generator": "14.1.1",
     "@types/js-yaml": "4.0.9",
     "@types/node": "22.19.21",
     "esbuild-plugin-solid": "0.6.0",
@@ -89,7 +90,7 @@
     "lint-staged": "17.0.7",
     "oxfmt": "0.59.0",
     "oxlint": "1.74.0",
-    "semantic-release": "^25.0.9",
+    "semantic-release": "25.0.9",
     "tsup": "8.5.1",
     "tsx": "4.22.4",
     "typescript": "~5.8.3"
