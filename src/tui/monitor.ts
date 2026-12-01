@@ -55,6 +55,8 @@ export class TuiMonitor {
   private readonly setSnapshotSignal: Setter<MetricsSnapshot>;
   private watcher: SessionWatcher | undefined;
   private activeSessionID: string | undefined;
+  /** True only while the synchronous initial backfill is being replayed. */
+  private backfilling = false;
 
   constructor(options: TuiMonitorOptions) {
     this.traceDir = options.traceDir;
@@ -90,13 +92,15 @@ export class TuiMonitor {
     this.stopSession();
 
     const cursor = this.cursors.cursorFor(sessionID);
-    const backfill = cursor === 0;
+    // Replaying a long trace must not re-render once per historical line:
+    // silence the backfill and emit a single snapshot when it is done.
+    this.backfilling = cursor === 0;
 
     const watcher = new SessionWatcher(this.traceDir, sessionID, {
       onLine: (line) => {
         this.store.ingest(
           line as TraceEvent,
-          backfill ? { silent: true } : undefined,
+          this.backfilling ? { silent: true } : undefined,
         );
         this.cursors.schedule(sessionID, watcher.cursor);
       },
@@ -109,9 +113,12 @@ export class TuiMonitor {
     try {
       watcher.start(cursor);
       // The initial backfill is read synchronously by start().
-      if (backfill) this.store.flush();
+      if (this.backfilling) this.store.flush();
     } catch (error) {
       this.onError?.(error instanceof Error ? error : new Error(String(error)));
+    } finally {
+      // Everything after start() is live: stop silencing emissions.
+      this.backfilling = false;
     }
   }
 
@@ -123,6 +130,7 @@ export class TuiMonitor {
     }
     this.watcher = undefined;
     this.activeSessionID = undefined;
+    this.backfilling = false;
   }
 
   async dispose(): Promise<void> {
