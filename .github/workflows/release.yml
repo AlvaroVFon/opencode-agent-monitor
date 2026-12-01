@@ -8,6 +8,8 @@ on:
 permissions:
   contents: write
   id-token: write
+  issues: write
+  pull-requests: write
 
 jobs:
   publish:
@@ -15,6 +17,8 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          # semantic-release resolves the previous release from git tags and
+          # @semantic-release/git pushes the bumped manifest back to main.
           fetch-depth: 0
 
       - uses: pnpm/action-setup@v6
@@ -31,13 +35,7 @@ jobs:
 
       - run: pnpm check
 
-      - run: pnpm publish
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-
-      - name: Create GitHub Release
-        run: |
-          VERSION=$(node -p "require('./package.json').version")
-          gh release create "v$VERSION" --generate-notes
+      - run: pnpm exec semantic-release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
